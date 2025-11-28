@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AYONG Map Toolbox</title>
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary-teal: #4E9393; 
+            --primary-glow: #6affff;
+            --bg-body: #050808;
+            --bg-panel: rgba(20, 24, 24, 0.95);
+            --text-white: #e0e0e0;
+            --text-muted: #6b7d7d;
+            --font-din: 'Barlow', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; outline: none; }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-white);
+            font-family: var(--font-din);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+        }
+
+        /* --- LAYOUT --- */
+        #viewport {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(circle at 50% 50%, #151e1e 0%, #020303 90%);
+            overflow: hidden;
+        }
+
+        #sidebar {
+            width: 320px;
+            background: var(--bg-panel);
+            border-left: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            box-shadow: -5px 0 20px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+
+        /* --- TITLE --- */
+        .toolbox-title {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: #fff;
+            text-transform: uppercase;
+            pointer-events: none;
+            text-shadow: 0 0 10px rgba(78, 147, 147, 0.5);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            opacity: 0.8;
+        }
+        .toolbox-title i { color: var(--primary-teal); font-size: 24px; }
+
+        /* --- ACTIONS AREA --- */
+        .action-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 20px;
+        }
+
+        .action-btn {
+            background: var(--primary-teal);
+            color: #000;
+            border: none;
+            padding: 12px;
+            border-radius: 4px;
+            font-family: var(--font-din);
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+        .action-btn:hover { background: var(--primary-glow); box-shadow: 0 0 10px var(--primary-teal); }
+        .action-btn.secondary { background: rgba(255,255,255,0.1); color: #fff; }
+        .action-btn.secondary:hover { background: rgba(255,255,255,0.2); }
+
+        /* --- CONTROLS SCROLL AREA --- */
+        .controls-container {
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 5px;
+            scrollbar-width: thin;
+            scrollbar-color: var(--primary-teal) #111;
+        }
+
+        .ctrl-section { margin-bottom: 20px; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05); }
+        
+        .ctrl-header { 
+            display: flex; justify-content: space-between; align-items: center; 
+            margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .ctrl-title { font-size: 12px; font-weight: 700; color: var(--primary-teal); text-transform: uppercase; letter-spacing: 1px; }
+
+        .ctrl-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: #ccc; }
+        .ctrl-row:last-child { margin-bottom: 0; }
+        .ctrl-row label { flex: 1; }
+
+        /* UI Elements */
+        .toggle-switch { position: relative; width: 30px; height: 16px; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #333; transition: .4s; border-radius: 16px; }
+        .slider:before { position: absolute; content: ""; height: 10px; width: 10px; left: 3px; bottom: 3px; background-color: #888; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--primary-teal); }
+        input:checked + .slider:before { transform: translateX(14px); background-color: #fff; }
+
+        .upload-btn {
+            width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 8px; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2);
+            color: #aaa; cursor: pointer; border-radius: 4px; transition: 0.2s; font-size: 11px;
+        }
+        .upload-btn:hover { border-color: var(--primary-teal); color: #fff; background: rgba(78, 147, 147, 0.1); }
+
+        input[type=range] { -webkit-appearance: none; width: 100px; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; background: var(--primary-teal); border-radius: 50%; cursor: pointer; }
+
+        .color-pick { width: 24px; height: 24px; border-radius: 4px; overflow: hidden; position: relative; border: 1px solid rgba(255,255,255,0.5); cursor: pointer; }
+        .color-pick input { position: absolute; top: -50%; left: -50%; width: 200%; height: 200%; padding: 0; border: none; cursor: pointer; }
+
+        #scene-container { width: 100%; height: 100%; }
+    </style>
+</head>
+<body>
+
+    <div id="viewport">
+        <div class="toolbox-title">
+            <i class="fa-solid fa-earth-americas"></i>
+            AYONG Map Toolbox
+        </div>
+        <div id="scene-container"></div>
+    </div>
+
+    <div id="sidebar">
+        
+        <div class="action-group">
+            <button class="action-btn" onclick="exportPNG()">
+                <i class="fa-solid fa-camera"></i> Snapshot
+            </button>
+            <button class="action-btn secondary" onclick="recordVideo()" id="rec-btn">
+                <i class="fa-solid fa-video"></i> Record 5s
+            </button>
+        </div>
+
+        <div class="controls-container">
+            
+            <div class="ctrl-section">
+                <div class="ctrl-header">
+                    <span class="ctrl-title">Base Map</span>
+                    <label class="toggle-switch"><input type="checkbox" checked id="toggle-map"><span class="slider"></span></label>
+                </div>
+                <div class="ctrl-row">
+                    <label class="upload-btn">
+                        <i class="fa-solid fa-upload"></i> Change Texture (Frame 3.jpg)
+                        <input type="file" id="tex-upload" hidden accept="image/*">
+                    </label>
+                </div>
+                <div class="ctrl-row">
+                    <span>Tint Color</span>
+                    <div class="color-pick"><input type="color" id="tint-color" value="#79b4b4"></div>
+                </div>
+                <div class="ctrl-row">
+                    <span>Opacity</span>
+                    <input type="range" id="earth-opacity" min="0" max="100" value="100">
+                </div>
+                <div class="ctrl-row">
+                    <span>Contrast</span>
+                    <input type="range" id="contrast-range" min="50" max="200" value="100">
+                </div>
+                <div class="ctrl-row">
+                    <span>Levels</span>
+                    <input type="range" id="brightness-range" min="50" max="200" value="100">
+                </div>
+            </div>
+
+            <div class="ctrl-section">
+                <div class="ctrl-header">
+                    <span class="ctrl-title">Flight Paths</span>
+                    <label class="toggle-switch"><input type="checkbox" checked id="toggle-routes"><span class="slider"></span></label>
+                </div>
+                <div class="ctrl-row">
+                    <span>Count</span>
+                    <input type="range" id="fly-count" min="10" max="100" value="30">
+                </div>
+                <div class="ctrl-row">
+                    <span>Base Line</span>
+                    <div class="color-pick"><input type="color" id="base-line-color" value="#5a6272"></div>
+                </div>
+                <div class="ctrl-row">
+                    <span>Flow Start</span>
+                    <div class="color-pick"><input type="color" id="fly-start-color" value="#fdfcfc"></div>
+                </div>
+                <div class="ctrl-row">
+                    <span>Flow End</span>
+                    <div class="color-pick"><input type="color" id="fly-end-color" value="#46c8ae"></div>
+                </div>
+                <div class="ctrl-row">
+                    <span>Speed</span>
+                    <input type="range" id="fly-speed" min="1" max="100" value="30">
+                </div>
+                <div class="ctrl-row">
+                    <span>Dot Color</span>
+                    <div class="color-pick"><input type="color" id="fly-dot-color" value="#b4feef"></div>
+                </div>
+                <div class="ctrl-row">
+                    <span>Dot Size</span>
+                    <input type="range" id="fly-dot-size" min="1" max="100" value="50">
+                </div>
+            </div>
+
+            <div class="ctrl-section">
+                <div class="ctrl-header">
+                    <span class="ctrl-title">Satellites</span>
+                    <label class="toggle-switch"><input type="checkbox" checked id="toggle-sat"><span class="slider"></span></label>
+                </div>
+                <div class="ctrl-row">
+                    <span>Scale</span>
+                    <input type="range" id="sat-size-range" min="1" max="100" value="20">
+                </div>
+                <div class="ctrl-row">
+                    <span>Color</span>
+                    <div class="color-pick"><input type="color" id="sat-color" value="#de6f3f"></div>
+                </div>
+                <div style="margin-top:10px; border-top:1px dashed #333; padding-top:8px;">
+                    <div class="ctrl-row">
+                        <span>Orbit Color</span>
+                        <div class="color-pick"><input type="color" id="orbit-color" value="#4E9393"></div>
+                    </div>
+                    <div class="ctrl-row">
+                        <span>Orbit Thick</span>
+                        <input type="range" id="orbit-thick" min="1" max="50" value="5">
+                    </div>
+                    <div class="ctrl-row">
+                        <span>Orbit Opacity</span>
+                        <input type="range" id="orbit-opacity" min="0" max="100" value="15">
+                    </div>
+                </div>
+            </div>
+
+            <div class="ctrl-section">
+                <div class="ctrl-header">
+                    <span class="ctrl-title">Grid Overlay</span>
+                    <label class="toggle-switch"><input type="checkbox" checked id="toggle-overlay"><span class="slider"></span></label>
+                </div>
+                <div class="ctrl-row" style="justify-content: flex-start; gap: 15px;">
+                    <label><input type="radio" name="overlayType" value="points" checked> Points</label>
+                    <label><input type="radio" name="overlayType" value="lines"> Lines</label>
+                </div>
+                <div class="ctrl-row" style="margin-top:8px;">
+                    <span>Opacity</span>
+                    <input type="range" id="overlay-opacity" min="0" max="100" value="30">
+                </div>
+            </div>
+
+            <div class="ctrl-section">
+                <div class="ctrl-header">
+                    <span class="ctrl-title">Camera</span>
+                </div>
+                <div class="ctrl-row">
+                    <span>Zoom</span>
+                    <input type="range" id="globe-scale-range" min="50" max="150" value="100">
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- 3D SCENE SETUP ---
+        let scene, camera, renderer, globeGroup;
+        
+        function initThreeJS() {
+            const container = document.getElementById('scene-container');
+            
+            // Renderer needs preserveDrawingBuffer for screenshots
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x050808, 0.02);
+
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+            camera.position.set(0, 2, 7.5); 
+
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.autoRotate = false;
+            controls.enableZoom = true;
+
+            // Lights
+            scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+            const dl = new THREE.DirectionalLight(0xffffff, 1.5); 
+            dl.position.set(5, 5, 5); 
+            scene.add(dl);
+            const pl = new THREE.PointLight(0x6affff, 2, 20); 
+            pl.position.set(-5, 3, 5); 
+            scene.add(pl);
+
+            // 1. Starfield
+            const starGroup = new THREE.Group(); scene.add(starGroup);
+            const particlesGeo = new THREE.BufferGeometry();
+            const particlesCount = 1200;
+            const posArray = new Float32Array(particlesCount * 3);
+            for(let i = 0; i < particlesCount * 3; i++) posArray[i] = (Math.random() - 0.5) * 30; 
+            particlesGeo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            const particlesMat = new THREE.PointsMaterial({ size: 0.05, color: 0x6affff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending });
+            const starField = new THREE.Points(particlesGeo, particlesMat);
+            starGroup.add(starField);
+
+            // 2. Earth
+            globeGroup = new THREE.Group();
+            scene.add(globeGroup);
+
+            const textureLoader = new THREE.TextureLoader();
+            // Default load Frame 3.jpg
+            const earthTexture = textureLoader.load('Frame 3.jpg');
+
+            const earthGeo = new THREE.SphereGeometry(2.2, 64, 64);
+            // Default Tint #79b4b4
+            const earthMat = new THREE.MeshLambertMaterial({ map: earthTexture, color: 0x79b4b4, transparent: true, opacity: 1 });
+            const earthMesh = new THREE.Mesh(earthGeo, earthMat);
+            globeGroup.add(earthMesh);
+
+            // 3. Overlay
+            const overlayGroup = new THREE.Group(); globeGroup.add(overlayGroup);
+            const pointGeo = new THREE.SphereGeometry(2.21, 64, 64);
+            const pointMat = new THREE.PointsMaterial({ color: 0x4E9393, size: 0.02, transparent: true, opacity: 0.3 });
+            const earthPoints = new THREE.Points(pointGeo, pointMat);
+            overlayGroup.add(earthPoints);
+            const wireGeo = new THREE.WireframeGeometry(new THREE.SphereGeometry(2.21, 32, 32));
+            const wireMat = new THREE.LineBasicMaterial({ color: 0x4E9393, transparent: true, opacity: 0.3 });
+            const earthLines = new THREE.LineSegments(wireGeo, wireMat);
+            earthLines.visible = false; overlayGroup.add(earthLines);
+
+            // 4. Fly Lines System
+            const flyLineGroup = new THREE.Group();
+            globeGroup.add(flyLineGroup);
+            
+            // Default Base Line #5a6272
+            const baseLineMat = new THREE.LineBasicMaterial({ color: 0x5a6272, transparent: true, opacity: 0.4 });
+            
+            // Flow Shader
+            const flowShaderMat = new THREE.ShaderMaterial({
+                transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+                uniforms: {
+                    time: { value: 0 },
+                    colorStart: { value: new THREE.Color(0xfdfcfc) }, // Default Start
+                    colorEnd: { value: new THREE.Color(0x46c8ae) },   // Default End
+                    speed: { value: 0.5 },
+                },
+                vertexShader: `varying float vProgress; void main() { vProgress = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `
+                    uniform float time; uniform vec3 colorStart; uniform vec3 colorEnd; uniform float speed; varying float vProgress;
+                    void main() {
+                        float t = fract(time * speed);
+                        float trailLength = 0.2; 
+                        float visible = 0.0;
+                        if (vProgress <= t && vProgress > t - trailLength) visible = 1.0 - (t - vProgress) / trailLength;
+                        if (t < trailLength && vProgress > 1.0 - (trailLength - t)) visible = 1.0 - (1.0 - vProgress + t) / trailLength;
+                        if (visible < 0.01) discard;
+                        vec3 finalColor = mix(colorStart, colorEnd, visible);
+                        gl_FragColor = vec4(finalColor, visible);
+                    }
+                `
+            });
+            
+            // Default Dot #b4feef
+            const rippleMat = new THREE.MeshBasicMaterial({ color: 0xb4feef, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
+            let activeRipples = [];
+            let flowMeshes = [];
+
+            // Helper Functions
+            const latLonToVector3 = (lat, lon, radius) => {
+                const phi = (90 - lat) * (Math.PI / 180);
+                const theta = (lon + 180) * (Math.PI / 180);
+                return new THREE.Vector3(-(radius * Math.sin(phi) * Math.cos(theta)), radius * Math.cos(phi), radius * Math.sin(phi) * Math.sin(theta));
+            };
+            const getCurve = (p1, p2) => {
+                const v1 = new THREE.Vector3(p1.x, p1.y, p1.z);
+                const v2 = new THREE.Vector3(p2.x, p2.y, p2.z);
+                const points = []; const dist = v1.distanceTo(v2);
+                for (let i = 0; i <= 20; i++) {
+                    const p = new THREE.Vector3().lerpVectors(v1, v2, i / 20);
+                    p.normalize().multiplyScalar(2.2 + (dist * 0.25) * Math.sin(Math.PI * i / 20));
+                    points.push(p);
+                }
+                return new THREE.CatmullRomCurve3(points);
+            };
+
+            function initFlyLines(count) {
+                while(flyLineGroup.children.length > 0) flyLineGroup.remove(flyLineGroup.children[0]);
+                activeRipples = []; flowMeshes = [];
+                for(let i=0; i<count; i++) {
+                    const lat1 = (Math.random()*140)-70; const lon1 = (Math.random()*360)-180;
+                    const lat2 = (Math.random()*140)-70; const lon2 = (Math.random()*360)-180;
+                    const s = latLonToVector3(lat1, lon1, 2.2); const e = latLonToVector3(lat2, lon2, 2.2);
+                    const curve = getCurve(s, e);
+                    
+                    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(50)), baseLineMat);
+                    flyLineGroup.add(line);
+
+                    const flowMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.005, 3, false), flowShaderMat.clone());
+                    flowMesh.material.uniforms.time.value = Math.random()*10;
+                    flowMesh.material.uniforms.speed.value = 0.3 + Math.random()*0.4;
+                    flowMesh.material.uniforms.colorStart.value.set(document.getElementById('fly-start-color').value);
+                    flowMesh.material.uniforms.colorEnd.value.set(document.getElementById('fly-end-color').value);
+                    flyLineGroup.add(flowMesh); flowMeshes.push(flowMesh);
+
+                    const r1 = new THREE.Mesh(new THREE.RingGeometry(0.01, 0.04, 16), rippleMat.clone()); r1.position.copy(s); r1.lookAt(0,0,0);
+                    const r2 = new THREE.Mesh(new THREE.RingGeometry(0.01, 0.04, 16), rippleMat.clone()); r2.position.copy(e); r2.lookAt(0,0,0);
+                    flyLineGroup.add(r1); flyLineGroup.add(r2);
+                    activeRipples.push({mesh:r1, t:Math.random()}, {mesh:r2, t:Math.random()});
+                }
+            }
+            initFlyLines(30);
+
+            // 5. Satellites
+            const satGroup = new THREE.Group(); scene.add(satGroup);
+            const orbitMeshes = [];
+            function createDetailedSatelliteModel() {
+                const group = new THREE.Group(); group.userData = { isSatelliteModel: true };
+                // Default Sat Color #de6f3f
+                const mat = new THREE.MeshStandardMaterial({ color: 0xde6f3f });
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.4, 6), mat); body.rotation.z = Math.PI/2; group.add(body);
+                const pGeo = new THREE.BoxGeometry(0.9, 0.02, 0.3);
+                const lp = new THREE.Mesh(pGeo, mat); lp.position.x = -0.65; group.add(lp);
+                const rp = new THREE.Mesh(pGeo, mat); rp.position.x = 0.65; group.add(rp);
+                group.scale.set(0.2, 0.2, 0.2);
+                return group;
+            }
+            function createSatellite(radius, speed, inclX, inclZ) {
+                const orbitGroup = new THREE.Group(); orbitGroup.userData = { speed: speed };
+                const orbitMesh = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.005, 64, 4), new THREE.MeshBasicMaterial({ color: 0x4E9393, transparent: true, opacity: 0.15 }));
+                orbitMesh.rotation.x = Math.PI / 2; orbitGroup.add(orbitMesh); orbitMeshes.push(orbitMesh);
+                const sat = createDetailedSatelliteModel(); sat.position.set(radius, 0, 0); sat.lookAt(0,0,0); sat.rotateX(Math.PI/2); sat.rotateY(Math.PI/2);
+                orbitGroup.add(sat);
+                orbitGroup.rotation.x = inclX; orbitGroup.rotation.z = inclZ; satGroup.add(orbitGroup);
+            }
+            createSatellite(3.0, 0.008, Math.PI/4, Math.PI/6);
+            createSatellite(3.5, -0.006, -Math.PI/3, 0);
+            createSatellite(2.8, 0.012, Math.PI/6, -Math.PI/4);
+
+            // Animation
+            function animate() {
+                requestAnimationFrame(animate);
+                controls.update();
+                globeGroup.rotation.y += 0.001; 
+                starGroup.rotation.y -= 0.0002;
+                satGroup.children.forEach(orbit => { orbit.rotateY(orbit.userData.speed); });
+                const delta = 0.01;
+                flowMeshes.forEach(m => { m.material.uniforms.time.value += delta; });
+                activeRipples.forEach(r => {
+                    r.t += 0.01; if(r.t > 1) r.t = 0;
+                    const baseS = r.mesh.userData.baseScale || 1;
+                    r.mesh.scale.set((1+r.t*3)*baseS, (1+r.t*3)*baseS, (1+r.t*3)*baseS); 
+                    r.mesh.material.opacity = (1 - r.t) * 0.8;
+                });
+                renderer.render(scene, camera);
+            }
+            animate();
+
+            // Resize
+            window.addEventListener('resize', () => {
+                const w = container.clientWidth; const h = container.clientHeight;
+                renderer.setSize(w, h); camera.aspect = w/h; camera.updateProjectionMatrix();
+            });
+
+            // --- UI BINDINGS ---
+            // Texture
+            document.getElementById('tex-upload').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if(file) {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        const img = new Image(); img.src = ev.target.result;
+                        img.onload = () => { const newTex = new THREE.Texture(img); newTex.needsUpdate = true; earthMesh.material.map = newTex; earthMesh.material.needsUpdate = true; }
+                    }; reader.readAsDataURL(file);
+                }
+            });
+            document.getElementById('toggle-map').addEventListener('change', (e) => { earthMesh.visible = e.target.checked; });
+            document.getElementById('earth-opacity').addEventListener('input', (e) => { earthMesh.material.opacity = e.target.value/100; });
+            document.getElementById('tint-color').addEventListener('input', (e) => { earthMesh.material.color.set(e.target.value); });
+            
+            // Filters
+            const contrastInput = document.getElementById('contrast-range');
+            const brightnessInput = document.getElementById('brightness-range');
+            function updateFilters() { renderer.domElement.style.filter = `contrast(${contrastInput.value/100}) brightness(${brightnessInput.value/100})`; }
+            contrastInput.addEventListener('input', updateFilters); brightnessInput.addEventListener('input', updateFilters);
+
+            // Overlay
+            const toggleOverlay = document.getElementById('toggle-overlay');
+            const overlayOp = document.getElementById('overlay-opacity');
+            function updateOverlay() {
+                if(!toggleOverlay.checked) { earthPoints.visible = false; earthLines.visible = false; return; }
+                const isPoints = document.querySelector('input[name="overlayType"]:checked').value === 'points';
+                earthPoints.visible = isPoints; earthLines.visible = !isPoints;
+                earthPoints.material.opacity = overlayOp.value/100; earthLines.material.opacity = overlayOp.value/100;
+            }
+            toggleOverlay.addEventListener('change', updateOverlay); overlayOp.addEventListener('input', updateOverlay);
+            document.getElementsByName('overlayType').forEach(r => r.addEventListener('change', updateOverlay));
+
+            // Routes
+            document.getElementById('toggle-routes').addEventListener('change', (e) => { flyLineGroup.visible = e.target.checked; });
+            document.getElementById('fly-count').addEventListener('change', (e) => { initFlyLines(parseInt(e.target.value)); });
+            document.getElementById('base-line-color').addEventListener('input', (e) => { baseLineMat.color.set(e.target.value); });
+            document.getElementById('fly-start-color').addEventListener('input', (e) => {
+                const c = new THREE.Color(e.target.value);
+                flowMeshes.forEach(m => m.material.uniforms.colorStart.value = c);
+            });
+            document.getElementById('fly-end-color').addEventListener('input', (e) => {
+                const c = new THREE.Color(e.target.value);
+                flowMeshes.forEach(m => m.material.uniforms.colorEnd.value = c);
+            });
+            document.getElementById('fly-speed').addEventListener('input', (e) => {
+                const s = e.target.value / 100; flowMeshes.forEach(m => m.material.uniforms.speed.value = s);
+            });
+            document.getElementById('fly-dot-color').addEventListener('input', (e) => {
+                const c = new THREE.Color(e.target.value); activeRipples.forEach(r => r.mesh.material.color = c);
+            });
+            document.getElementById('fly-dot-size').addEventListener('input', (e) => {
+                const s = e.target.value / 50; activeRipples.forEach(r => r.mesh.userData.baseScale = s);
+            });
+
+            // Sats
+            document.getElementById('toggle-sat').addEventListener('change', (e) => { satGroup.visible = e.target.checked; });
+            document.getElementById('sat-size-range').addEventListener('input', (e) => {
+                const val = e.target.value/100;
+                satGroup.children.forEach(orbit => { orbit.children.forEach(child => { if(child.userData && child.userData.isSatelliteModel) child.scale.set(val, val, val); }); });
+            });
+            document.getElementById('sat-color').addEventListener('input', (e) => {
+                const hex = e.target.value;
+                satGroup.children.forEach(orbit => { orbit.children.forEach(child => { if(child.userData && child.userData.isSatelliteModel) child.traverse(p => { if(p.isMesh) p.material.color.set(hex); }); }); });
+            });
+            document.getElementById('orbit-color').addEventListener('input', (e) => { orbitMeshes.forEach(m => m.material.color.set(e.target.value)); });
+            document.getElementById('orbit-opacity').addEventListener('input', (e) => { orbitMeshes.forEach(m => m.material.opacity = e.target.value/100); });
+            document.getElementById('orbit-thick').addEventListener('input', (e) => { const s = e.target.value/5; orbitMeshes.forEach(m => m.scale.set(1, 1, s)); });
+
+            // View
+            document.getElementById('globe-scale-range').addEventListener('input', (e) => { const s = e.target.value/100; globeGroup.scale.set(s, s, s); });
+        }
+
+        initThreeJS();
+
+        // --- EXPORT FUNCTIONS ---
+        function exportPNG() {
+            renderer.render(scene, camera);
+            const link = document.createElement('a');
+            link.download = 'AYONG-Map-Config.png';
+            link.href = renderer.domElement.toDataURL('image/png', 1.0);
+            link.click();
+        }
+
+        // Simple Video Recorder (Records 5 seconds of canvas stream)
+        function recordVideo() {
+            const btn = document.getElementById('rec-btn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Recording...';
+            
+            const stream = renderer.domElement.captureStream(30);
+            const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+            const chunks = [];
+            
+            recorder.ondataavailable = (e) => { if(e.data.size > 0) chunks.push(e.data); };
+            recorder.onstop = () => {
+                const blob = new Blob(chunks, { type: 'video/webm' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'AYONG-Map-Loop.webm';
+                a.click();
+                btn.innerHTML = originalText;
+            };
+
+            recorder.start();
+            setTimeout(() => { recorder.stop(); }, 5000); // 5s loop
+        }
+
+    </script>
+</body>
+</html>
